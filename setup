@@ -1,0 +1,154 @@
+mkdir material-reuse-backend
+cd material-reuse-backend
+
+mkdir server ai-service
+mkdir -p server/src/{config,models,controllers,routes,services,middlewares,utils}
+
+# ================= BACKEND =================
+
+cd server
+
+echo "📦 Initializing Node backend..."
+
+npm init -y > nul
+
+npm install express mongoose cors dotenv jsonwebtoken firebase-admin redis axios
+
+# -------- package.json overwrite ----------
+
+cat > package.json << 'EOF'
+{
+  "name": "material-reuse-backend",
+  "version": "1.0.0",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js"
+  },
+  "dependencies": {
+    "axios": "^1.6.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "firebase-admin": "^11.10.1",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^7.6.1",
+    "redis": "^4.6.7"
+  }
+}
+EOF
+
+# -------- app.js ----------
+
+cat > src/app.js << 'EOF'
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+const mongoose = require("mongoose");
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+mongoose.connect("mongodb://localhost:27017/material", {
+  useNewUrlParser: true,
+  useUnifiedTopology: true
+}).then(()=>console.log("✅ MongoDB Connected"));
+
+app.get("/", (req,res)=>res.send("🚀 Material Reuse Backend Running"));
+
+app.use("/marketplace", require("./routes/marketplace"));
+
+app.listen(5000, ()=> console.log("🚀 Backend running on port 5000"));
+EOF
+
+# -------- product model ----------
+
+cat > src/models/Product.js << 'EOF'
+const mongoose = require("mongoose");
+
+const ProductSchema = new mongoose.Schema({
+  name: String,
+  category: String,
+  price: Number,
+  quantity: Number,
+  quality_grade: String,
+  location: {
+    type: { type: String, default: "Point" },
+    coordinates: [Number]
+  }
+},{timestamps:true});
+
+ProductSchema.index({ location: "2dsphere" });
+
+module.exports = mongoose.model("Product", ProductSchema);
+EOF
+
+# -------- controller ----------
+
+cat > src/controllers/marketplaceController.js << 'EOF'
+const Product = require("../models/Product");
+
+exports.getMarketplace = async (req,res)=>{
+  const products = await Product.find();
+  res.json(products);
+};
+EOF
+
+# -------- routes ----------
+
+cat > src/routes/marketplace.js << 'EOF'
+const router = require("express").Router();
+const { getMarketplace } = require("../controllers/marketplaceController");
+
+router.get("/", getMarketplace);
+
+module.exports = router;
+EOF
+
+cd ..
+
+# ================= AI SERVICE =================
+
+cd ai-service
+
+echo "🤖 Creating AI microservice..."
+
+cat > app.py << 'EOF'
+from flask import Flask, request, jsonify
+from chatbot import chat
+from recommendation import recommend
+
+app = Flask(__name__)
+
+@app.route("/", methods=["GET"])
+def home():
+    return "🤖 AI Service Running"
+
+@app.route("/recommend", methods=["POST"])
+def ai_recommend():
+    return jsonify({"recommendations": recommend(request.json)})
+
+@app.route("/chat", methods=["POST"])
+def chatbot():
+    return jsonify({"reply": chat(request.json["query"])} )
+
+app.run(host="0.0.0.0", port=5001)
+EOF
+
+cat > chatbot.py << 'EOF'
+def chat(query):
+    return f"AI chatbot reply for: {query}"
+EOF
+
+cat > recommendation.py << 'EOF'
+def recommend(data):
+    return ["product-A","product-B","product-C"]
+EOF
+
+cat > requirements.txt << 'EOF'
+flask
+numpy
+scikit-learn
+EOF
+
+cd ..
